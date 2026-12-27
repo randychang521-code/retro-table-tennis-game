@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <title>Retro Pong Mini - Web App</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #111;
+      color: #fff;
+      font-family: "Courier New", Courier, monospace;
+      text-align: center;
+      user-select: none;
+    }
+    h2 {
+      margin: 0 0 8px 0;
+      font-size: 28px;
+      letter-spacing: 4px;
+    }
+    #hint {
+      font-size: 13px;
+      color: #aaa;
+      margin-bottom: 14px;
+    }
+    canvas {
+      display: block;
+      margin: 0 auto 14px auto;
+      background: #000;
+      border: 3px solid #fff;
+      cursor: none;
+    }
+    button {
+      background: #000;
+      color: #fff;
+      border: 2px solid #fff;
+      padding: 8px 20px;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 15px;
+      cursor: pointer;
+      letter-spacing: 2px;
+    }
+    button:hover {
+      background: #fff;
+      color: #000;
+    }
+  </style>
+</head>
+<body>
+  <h2>RETRO PONG</h2>
+  <div id="hint">用滑鼠上下移動，或按鍵盤 ↑ / ↓（或 W / S）控制（先得 5 分獲勝）</div>
+  <canvas id="pong" width="480" height="320"></canvas>
+  <button id="restartBtn">RESTART</button>
+  <script>
+const canvas = document.getElementById('pong');
+const ctx = canvas.getContext('2d');
+const restartBtn = document.getElementById('restartBtn');
+
+const WIN_SCORE = 5;
+const PADDLE_WIDTH = 6;
+const PADDLE_HEIGHT = 44;
+const BALL_SIZE = 6;
+
+let playerY, aiY, ballX, ballY, ballVX, ballVY;
+let playerScore, aiScore, gameOver, winner;
+let keys = { up: false, down: false };
+
+function resetBall(direction = 1) {
+  ballX = canvas.width / 2;
+  ballY = canvas.height / 2;
+  ballVX = 2.8 * direction;
+  ballVY = (Math.random() * 2.4 - 1.2) || 1.2;
+}
+
+function initGame() {
+  playerY = (canvas.height - PADDLE_HEIGHT) / 2;
+  aiY = (canvas.height - PADDLE_HEIGHT) / 2;
+  playerScore = 0;
+  aiScore = 0;
+  gameOver = false;
+  winner = '';
+  resetBall(Math.random() > 0.5 ? 1 : -1);
+}
+
+// 鍵盤控制
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = true;
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = true;
+});
+
+document.addEventListener('keyup', (e) => {
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = false;
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = false;
+});
+
+// 滑鼠控制
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mouseY = e.clientY - rect.top;
+  playerY = Math.max(0, Math.min(canvas.height - PADDLE_HEIGHT, mouseY - PADDLE_HEIGHT / 2));
+});
+
+function update() {
+  if (gameOver) return;
+
+  // 鍵盤移動玩家球拍
+  if (keys.up) playerY -= 4;
+  if (keys.down) playerY += 4;
+  playerY = Math.max(0, Math.min(canvas.height - PADDLE_HEIGHT, playerY));
+
+  // 電腦 AI 追蹤球（稍微留點破綻讓玩家能贏）
+  const aiCenter = aiY + PADDLE_HEIGHT / 2;
+  if (aiCenter < ballY - 8) aiY += 2.3;
+  else if (aiCenter > ballY + 8) aiY -= 2.3;
+  aiY = Math.max(0, Math.min(canvas.height - PADDLE_HEIGHT, aiY));
+
+  // 移動球
+  ballX += ballVX;
+  ballY += ballVY;
+
+  // 上下邊界反彈
+  if (ballY <= 0 || ballY + BALL_SIZE >= canvas.height) {
+    ballVY = -ballVY;
+  }
+
+  // 左側（玩家）球拍碰撞
+  if (
+    ballX <= 10 + PADDLE_WIDTH &&
+    ballX >= 10 &&
+    ballY + BALL_SIZE >= playerY &&
+    ballY <= playerY + PADDLE_HEIGHT
+  ) {
+    ballVX = Math.abs(ballVX) * 1.05;
+    const deltaY = (ballY + BALL_SIZE / 2) - (playerY + PADDLE_HEIGHT / 2);
+    ballVY = deltaY * 0.14;
+  }
+
+  // 右側（電腦）球拍碰撞
+  if (
+    ballX + BALL_SIZE >= canvas.width - 10 - PADDLE_WIDTH &&
+    ballX <= canvas.width - 10 &&
+    ballY + BALL_SIZE >= aiY &&
+    ballY <= aiY + PADDLE_HEIGHT
+  ) {
+    ballVX = -Math.abs(ballVX) * 1.05;
+    const deltaY = (ballY + BALL_SIZE / 2) - (aiY + PADDLE_HEIGHT / 2);
+    ballVY = deltaY * 0.14;
+  }
+
+  // 得分判定
+  if (ballX < 0) {
+    aiScore++;
+    if (aiScore >= WIN_SCORE) {
+      gameOver = true;
+      winner = 'CPU WINS!';
+    } else {
+      resetBall(1);
+    }
+  } else if (ballX > canvas.width) {
+    playerScore++;
+    if (playerScore >= WIN_SCORE) {
+      gameOver = true;
+      winner = 'YOU WIN!';
+    } else {
+      resetBall(-1);
+    }
+  }
+}
+
+function draw() {
+  // 清空背景
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 中央虛線
+  ctx.fillStyle = '#444';
+  for (let y = 0; y < canvas.height; y += 14) {
+    ctx.fillRect(canvas.width / 2 - 1, y, 2, 8);
+  }
+
+  // 計分板
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 28px "Courier New", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(playerScore, canvas.width / 4, 34);
+  ctx.fillText(aiScore, (canvas.width * 3) / 4, 34);
+
+  // 玩家與電腦球拍
+  ctx.fillRect(10, playerY, PADDLE_WIDTH, PADDLE_HEIGHT);
+  ctx.fillRect(canvas.width - 10 - PADDLE_WIDTH, aiY, PADDLE_WIDTH, PADDLE_HEIGHT);
+
+  // 球
+  if (!gameOver) {
+    ctx.fillRect(ballX, ballY, BALL_SIZE, BALL_SIZE);
+  } else {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(canvas.width / 2 - 90, canvas.height / 2 - 22, 180, 44);
+    ctx.strokeStyle = '#fff';
+    ctx.strokeRect(canvas.width / 2 - 90, canvas.height / 2 - 22, 180, 44);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 22px "Courier New", monospace';
+    ctx.fillText(winner, canvas.width / 2, canvas.height / 2 + 8);
+  }
+}
+
+function gameLoop() {
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+restartBtn.addEventListener('click', initGame);
+initGame();
+gameLoop();
+
+  </script>
+</body>
+</html>
